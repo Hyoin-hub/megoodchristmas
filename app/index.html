@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>다 함께 쿵짝쿵짝! 풍물 리듬 배틀</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS for Excel (.xlsx) Jeongganbo parsing & template export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- QRCode.js -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <!-- PeerJS for cross-device WebRTC real-time sync -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-slate-950 text-white min-h-screen">
+  <!-- Christmas Snowfall Overlay -->
+  <div id="snow-layer" aria-hidden="true"></div>
+
+  <!-- Main App Container -->
+  <div id="app"></div>
+
+  <script src="./audio.js"></script>
+  <script src="./jangdan.js"></script>
+  <script src="./sync.js"></script>
+  <script src="./host.js"></script>
+  <script src="./player.js"></script>
+  <script>
+    // Generate subtle Christmas snow
+    (function createSnow() {
+      const layer = document.getElementById('snow-layer');
+      const flakes = ['❄', '❅', '❆'];
+      for (let i = 0; i < 22; i++) {
+        const span = document.createElement('span');
+        span.className = 'snowflake';
+        span.textContent = flakes[i % flakes.length];
+        span.style.left = Math.random() * 100 + 'vw';
+        span.style.fontSize = (10 + Math.random() * 14) + 'px';
+        span.style.animationDuration = (6 + Math.random() * 9) + 's';
+        span.style.animationDelay = (-Math.random() * 10) + 's';
+        layer.appendChild(span);
+      }
+    })();
+
+    // Route: ?room=XXXX -> Mobile Player Mode; otherwise -> TV Host/Admin Mode
+    (function bootstrap() {
+      const params = new URLSearchParams(window.location.search);
+      const room = params.get('room');
+      const appEl = document.getElementById('app');
+
+      if (room && params.get('mode') !== 'host') {
+        const player = new window.PlayerController(room.toUpperCase());
+        player.mount(appEl);
+      } else {
+        const host = new window.HostController();
+        host.mount(appEl);
+      }
+    })();
+  </script>
+</body>
+</html>
