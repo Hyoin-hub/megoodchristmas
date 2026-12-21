@@ -328,21 +328,7 @@ class HostController {
       totalDurationMs,
     });
 
-    // Schedule metronome clicks aligned to each garak section's BPM
     this.metronomeTimeouts = [];
-    sectionTimings.forEach((sec) => {
-      const totalSteps = sec.repeat * sec.stepCount;
-      for (let s = 0; s < totalSteps; s++) {
-        const delay = sec.startMs + s * sec.cellMs;
-        const isAccent = s % sec.stepCount === 0 || s % 3 === 0;
-        const tId = setTimeout(() => {
-          if (this.phase === 'PLAYING') {
-            window.pungmulAudio.playMetronome(isAccent);
-          }
-        }, delay);
-        this.metronomeTimeouts.push(tId);
-      }
-    });
 
     this.raceTimer = setInterval(() => {
       const elapsed = Date.now() - this.playStartTime;

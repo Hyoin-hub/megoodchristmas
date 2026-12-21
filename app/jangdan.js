@@ -223,8 +223,8 @@ window.classifyJangguGueum = function(raw) {
   const g = String(raw || '').trim();
   if (!g) return 'both';
   if (g.includes('덩')) return 'both';
-  if (g.includes('궁') || g.includes('쿵')) return 'gung';
-  if (g.includes('따') || g.includes('덕') || g.includes('기덕') || g.includes('더러') || g.includes('채')) return 'tta';
+  if (g.includes('궁') || g.includes('쿵') || g === '구') return 'gung';
+  if (g.includes('따') || g.includes('덕') || g.includes('기') || g.includes('더러') || g.includes('채')) return 'tta';
   return 'both';
 };
 
@@ -262,6 +262,29 @@ window.buildNoteTimeline = function(geori, instrument, difficultyOverride = null
         currentTimeMs += cellMs;
 
         if (!gueum) continue;
+        if (instrument === 'kkwaenggwari' && gueum === '읏') continue;
+
+        // Split '구궁' into two separate 'gung' notes ('구' + '궁')
+        if (instrument === 'janggu' && gueum === '구궁') {
+          const secLabel = `${sec.garakName} (${r + 1}/${repeat}회)`;
+          notes.push({
+            id: noteId++,
+            timeMs: stepTimeMs,
+            gueum: '구',
+            lane: 'gung',
+            sectionName: secLabel,
+            hit: false,
+          });
+          notes.push({
+            id: noteId++,
+            timeMs: stepTimeMs + Math.round(cellMs / 2),
+            gueum: '궁',
+            lane: 'gung',
+            sectionName: secLabel,
+            hit: false,
+          });
+          continue;
+        }
 
         let displayGueum = gueum;
         if (difficulty === 'easy' && (gueum.includes('더러러러') || gueum.includes('기덕'))) {
