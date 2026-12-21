@@ -45,14 +45,18 @@
       }
     })();
 
-    // Route: ?room=XXXX -> Mobile Player Mode; otherwise -> TV Host/Admin Mode
+    // Route: ?room=XXXX -> Mobile Player Mode; ?mode=join -> Room Code Entry; otherwise -> TV Host/Admin Mode
     (function bootstrap() {
       const params = new URLSearchParams(window.location.search);
       const room = params.get('room');
+      const mode = params.get('mode');
       const appEl = document.getElementById('app');
 
-      if (room && params.get('mode') !== 'host') {
+      if (room && mode !== 'host') {
         const player = new window.PlayerController(room.toUpperCase());
+        player.mount(appEl);
+      } else if (mode === 'join') {
+        const player = new window.PlayerController('');
         player.mount(appEl);
       } else {
         const host = new window.HostController();

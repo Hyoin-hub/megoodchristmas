@@ -2,12 +2,14 @@
 
 class PlayerController {
   constructor(roomId) {
-    this.roomId = roomId;
+    this.roomId = (roomId || '').trim().toUpperCase();
+    this.editingRoom = !this.roomId;
     this.userId = this.getOrCreateUserId();
     this.nickname = localStorage.getItem('pungmul_nickname') || '';
     this.joined = false;
     this.isSpectator = false;
-    this.connStatus = '연결 중...';
+    this.connStatus = this.roomId ? '연결 중...' : '방 코드를 입력하세요';
+    this.connState = this.roomId ? 'connecting' : 'idle';
 
     this.state = {
       phase: 'LOBBY',
@@ -52,17 +54,49 @@ class PlayerController {
 
   mount(container) {
     this.container = container;
+    if (this.roomId) {
+      this.connectToRoom(this.roomId);
+    }
+    this.render();
+  }
+
+  connectToRoom(roomId) {
+    const cleanCode = (roomId || '').trim().toUpperCase();
+    if (!cleanCode) return;
+    this.roomId = cleanCode;
+    this.connState = 'connecting';
+    this.connStatus = '방 연결 중...';
+
     window.syncTransport.initClient(
       this.roomId,
       this.userId,
       (msg) => this.handleHostMessage(msg),
       (status, text) => {
+        this.connState = status;
         this.connStatus = text;
         const el = document.getElementById('player-conn-status');
-        if (el) el.textContent = text;
+        if (el) {
+          el.textContent = text;
+          el.className = status === 'error'
+            ? 'text-rose-300 font-bold'
+            : status === 'connected'
+              ? 'text-emerald-300 font-bold'
+              : 'text-amber-300';
+        }
+        const waitEl = document.getElementById('waiting-conn-status');
+        if (waitEl) waitEl.textContent = text;
+
+        // If user already clicked Join while WebRTC was still connecting, ensure JOIN is sent
+        if (status === 'connected' && this.joined && !this.getMe()) {
+          window.syncTransport.sendToHost({
+            type: 'JOIN',
+            userId: this.userId,
+            nickname: this.nickname,
+            isSpectator: this.isSpectator,
+          });
+        }
       }
     );
-    this.render();
   }
 
   async requestWakeLock() {
@@ -119,6 +153,22 @@ class PlayerController {
   }
 
   joinGame(asSpectator = false) {
+    const roomInput = document.getElementById('input-room-code');
+    const enteredRoom = roomInput ? roomInput.value.trim().toUpperCase() : this.roomId;
+    if (!enteredRoom) {
+      if (roomInput) {
+        roomInput.focus();
+        roomInput.classList.add('border-rose-400');
+      }
+      const errEl = document.getElementById('join-error-msg');
+      if (errEl) errEl.textContent = '방 코드 4자리를 입력해주세요!';
+      return;
+    }
+
+    if (enteredRoom !== this.roomId || !window.syncTransport.peer) {
+      this.connectToRoom(enteredRoom);
+    }
+
     const input = document.getElementById('input-nickname');
     const nick = (input ? input.value.trim() : this.nickname) || `회원${Math.floor(10 + Math.random() * 89)}`;
     this.nickname = nick;
@@ -140,11 +190,17 @@ class PlayerController {
 
   toggleSpectator(asSpectator) {
     this.isSpectator = asSpectator;
+    const me = this.getMe();
+    if (me) {
+      me.isSpectator = asSpectator;
+    }
     window.syncTransport.sendToHost({
-      type: 'TOGGLE_SPECTATOR',
+      type: me ? 'TOGGLE_SPECTATOR' : 'JOIN',
       userId: this.userId,
+      nickname: this.nickname,
       isSpectator: asSpectator,
     });
+    this.render();
   }
 
   startRhythmPlay(instrument) {
@@ -448,16 +504,34 @@ class PlayerController {
   }
 
   renderJoinScreen() {
+    const showRoomInput = !this.roomId || this.editingRoom;
     this.container.innerHTML = `
       <div class="min-h-screen bg-gradient-to-b from-slate-900 via-red-950 to-slate-900 text-white p-6 flex flex-col items-center justify-center relative z-10">
         <div class="w-full max-w-md bg-white/10 backdrop-blur-md rounded-3xl p-7 border border-white/20 text-center shadow-2xl">
           <div class="text-5xl mb-3">🎄🥁</div>
           <h1 class="font-display text-3xl text-amber-300 mb-1">풍물 리듬 배틀</h1>
-          <p class="text-sm text-slate-300 mb-6">방 코드 <span class="font-bold text-white">${this.roomId}</span> · <span id="player-conn-status" class="text-emerald-300">${this.connStatus}</span></p>
+          <p class="text-sm text-slate-300 mb-5">
+            ${this.roomId ? `방 코드 <span class="font-bold text-white">${this.escapeHtml(this.roomId)}</span> · ` : ''}
+            <span id="player-conn-status" class="${this.connState === 'error' ? 'text-rose-300' : this.connState === 'connected' ? 'text-emerald-300' : 'text-amber-300'}">${this.escapeHtml(this.connStatus)}</span>
+            ${this.roomId && !this.editingRoom ? `<button id="btn-edit-room" class="ml-1.5 text-xs underline text-amber-300 hover:text-amber-200">방 변경</button>` : ''}
+          </p>
+
+          ${showRoomInput ? `
+            <label class="block text-left text-sm font-bold text-amber-200 mb-2">방 코드 (TV 화면 상단/QR 아래 4자리)</label>
+            <div class="flex gap-2 mb-4">
+              <input id="input-room-code" type="text" maxlength="6" value="${this.escapeHtml(this.roomId)}" placeholder="예: AB12"
+                class="flex-1 p-3.5 rounded-2xl bg-slate-900/80 border-2 border-white/25 text-white text-xl font-bold text-center uppercase tracking-widest focus:border-amber-400 outline-none" />
+              <button id="btn-connect-room" class="px-4 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-sm font-bold whitespace-nowrap">
+                연결
+              </button>
+            </div>
+          ` : ''}
 
           <label class="block text-left text-sm font-bold text-amber-200 mb-2">내 이름 (닉네임)</label>
           <input id="input-nickname" type="text" maxlength="12" value="${this.escapeHtml(this.nickname)}" placeholder="예: 홍길동"
-            class="w-full p-4 rounded-2xl bg-slate-900/80 border-2 border-white/25 text-white text-xl font-bold text-center focus:border-amber-400 outline-none mb-5" />
+            class="w-full p-4 rounded-2xl bg-slate-900/80 border-2 border-white/25 text-white text-xl font-bold text-center focus:border-amber-400 outline-none mb-2" />
+
+          <div id="join-error-msg" class="text-xs text-rose-300 min-h-[1.25rem] mb-3 font-bold"></div>
 
           <button id="btn-join-play" class="w-full py-4 rounded-2xl bg-gradient-to-r from-red-500 to-amber-500 text-white font-display text-2xl shadow-xl mb-3 active:scale-95 transition">
             🥁 참가하기 (팀 자동 배정)
@@ -470,13 +544,32 @@ class PlayerController {
       </div>
     `;
 
+    document.getElementById('btn-edit-room')?.addEventListener('click', () => {
+      this.editingRoom = true;
+      this.renderJoinScreen();
+    });
+
+    const roomInput = document.getElementById('input-room-code');
+    roomInput?.addEventListener('input', (e) => {
+      e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const errEl = document.getElementById('join-error-msg');
+      if (errEl) errEl.textContent = '';
+    });
+    document.getElementById('btn-connect-room')?.addEventListener('click', () => {
+      const code = roomInput ? roomInput.value.trim().toUpperCase() : '';
+      if (code) {
+        this.connectToRoom(code);
+        this.renderJoinScreen();
+      }
+    });
+
     document.getElementById('btn-join-play')?.addEventListener('click', () => this.joinGame(false));
     document.getElementById('btn-join-spec')?.addEventListener('click', () => this.joinGame(true));
   }
 
   renderWaitingLobby(me) {
     const team = me && me.teamId ? this.state.teams.find((t) => t.id === me.teamId) : null;
-    const isSpec = !me || me.isSpectator;
+    const isSpec = me ? me.isSpectator : this.isSpectator;
 
     this.container.innerHTML = `
       <div class="min-h-screen bg-gradient-to-b from-slate-900 via-red-950 to-slate-900 text-white p-6 flex flex-col items-center justify-center relative z-10 text-center">
@@ -489,16 +582,20 @@ class PlayerController {
               <div class="font-display text-2xl text-sky-300">관전 & 응원 모드</div>
               <p class="text-xs text-slate-300 mt-2">연주 대신 다른 회원들을 신명 나게 응원합니다!</p>
             </div>
-            <button id="btn-switch-player" class="w-full py-3.5 rounded-2xl bg-amber-400 text-slate-900 font-bold text-lg mb-3">
+            <button id="btn-switch-player" class="w-full py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 transition text-slate-900 font-bold text-lg mb-3">
               🥁 나도 직접 연주 참여하기
             </button>
           ` : `
             <div class="p-6 rounded-2xl ${team ? team.bg : 'bg-white/10'} border-2 ${team ? team.border : 'border-white/20'} mb-6">
               <div class="text-6xl mb-2">${team ? team.emoji : '🎄'}</div>
-              <div class="font-display text-3xl text-white">${team ? team.name : '팀 배정 중...'}</div>
-              <p class="text-sm text-amber-200 mt-2 font-bold">게임이 시작되면 악기가 랜덤 배정됩니다!</p>
+              <div class="font-display text-3xl text-white">${team ? team.name : '팀 배정 연결 중...'}</div>
+              ${team
+                ? `<p class="text-sm text-amber-200 mt-2 font-bold">게임이 시작되면 악기가 랜덤 배정됩니다!</p>`
+                : `<p id="waiting-conn-status" class="text-xs text-amber-200 mt-2">${this.escapeHtml(this.connStatus)}</p>
+                   <button id="btn-retry-join" class="mt-3 px-4 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold border border-white/20">🔄 연결 다시 시도</button>`
+              }
             </div>
-            <button id="btn-switch-spec" class="w-full py-3 rounded-2xl bg-white/10 text-slate-200 font-bold text-sm border border-white/20">
+            <button id="btn-switch-spec" class="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-sm border border-white/20">
               👀 오늘은 관전만 할게요
             </button>
           `}
@@ -510,6 +607,16 @@ class PlayerController {
       </div>
     `;
 
+    document.getElementById('btn-retry-join')?.addEventListener('click', () => {
+      this.connectToRoom(this.roomId);
+      window.syncTransport.sendToHost({
+        type: 'JOIN',
+        userId: this.userId,
+        nickname: this.nickname,
+        isSpectator: this.isSpectator,
+      });
+      this.renderWaitingLobby(this.getMe());
+    });
     document.getElementById('btn-switch-spec')?.addEventListener('click', () => this.toggleSpectator(true));
     document.getElementById('btn-switch-player')?.addEventListener('click', () => this.toggleSpectator(false));
   }

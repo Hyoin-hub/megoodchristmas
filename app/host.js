@@ -69,7 +69,8 @@ class HostController {
       (status, text) => {
         const el = document.getElementById('host-conn-status');
         if (el) el.textContent = text;
-      }
+      },
+      () => this.broadcastState()
     );
   }
 
@@ -135,15 +136,32 @@ class HostController {
       this.broadcastState();
       this.renderLobbyDynamic();
     } else if (msg.type === 'TOGGLE_SPECTATOR') {
-      const p = this.players.get(msg.userId);
-      if (p) {
-        p.isSpectator = Boolean(msg.isSpectator);
+      let p = this.players.get(msg.userId);
+      const isSpec = Boolean(msg.isSpectator);
+      if (!p) {
+        p = {
+          userId: msg.userId,
+          nickname: msg.nickname || '회원',
+          teamId: isSpec ? null : this.getSmallestTeamId(),
+          isSpectator: isSpec,
+          instrument: null,
+          score: 0,
+          perfects: 0,
+          goods: 0,
+          misses: 0,
+          maxCombo: 0,
+          hits: 0,
+          cheerCount: 0,
+        };
+        this.players.set(msg.userId, p);
+      } else {
+        p.isSpectator = isSpec;
         if (!p.isSpectator && !this.teams.some((t) => t.id === p.teamId)) {
           p.teamId = this.getSmallestTeamId();
         }
-        this.broadcastState();
-        this.renderLobbyDynamic();
       }
+      this.broadcastState();
+      this.renderLobbyDynamic();
     } else if (msg.type === 'SCORE_UPDATE') {
       const p = this.players.get(msg.userId);
       if (p && this.phase === 'PLAYING') {
@@ -462,8 +480,11 @@ class HostController {
               다 함께 쿵짝쿵짝! 풍물 리듬 배틀
             </h1>
           </div>
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-2">
             <span id="host-conn-status" class="text-xs px-3 py-1.5 rounded-full bg-white/10 text-emerald-300">연결 준비 중...</span>
+            <button id="btn-join-by-code" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-sm font-bold shadow">
+              🔑 방 코드로 참가
+            </button>
             <button id="btn-test-player" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-bold border border-white/20">
               📱 새 탭에서 참가자 테스트
             </button>
@@ -631,6 +652,10 @@ class HostController {
   }
 
   bindLobbyEvents() {
+    document.getElementById('btn-join-by-code')?.addEventListener('click', () => {
+      window.location.search = '?mode=join';
+    });
+
     document.getElementById('btn-test-player')?.addEventListener('click', () => {
       window.open(this.getJoinUrl(), '_blank');
     });
