@@ -540,6 +540,32 @@ class PlayerController {
           <button id="btn-join-spec" class="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-base border border-white/20">
             👀 관전 및 응원으로만 참여하기
           </button>
+
+          <div class="mt-5 pt-4 border-t border-white/15">
+            <button id="btn-open-admin" class="text-xs text-slate-300 hover:text-amber-300 underline font-bold">
+              🔐 관리자 화면 열기
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin PIN Modal -->
+      <div id="admin-pin-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-6">
+        <div class="w-full max-w-xs bg-slate-900 border border-white/20 rounded-3xl p-6 text-center shadow-2xl">
+          <div class="text-3xl mb-2">🔐</div>
+          <h2 class="font-display text-xl text-amber-300 mb-1">관리자 화면 열기</h2>
+          <p class="text-xs text-slate-300 mb-4">관리자 핀 코드 4자리를 입력하세요</p>
+          <input id="input-admin-pin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"
+            class="w-full p-3.5 rounded-2xl bg-slate-800 border-2 border-white/20 text-white text-2xl font-bold text-center tracking-[0.5em] focus:border-amber-400 outline-none mb-2" />
+          <div id="admin-pin-error" class="text-xs text-rose-400 min-h-[1.25rem] mb-3 font-bold"></div>
+          <div class="flex gap-2">
+            <button id="btn-pin-cancel" class="flex-1 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-sm">
+              취소
+            </button>
+            <button id="btn-pin-confirm" class="flex-1 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold text-sm">
+              확인
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -565,6 +591,43 @@ class PlayerController {
 
     document.getElementById('btn-join-play')?.addEventListener('click', () => this.joinGame(false));
     document.getElementById('btn-join-spec')?.addEventListener('click', () => this.joinGame(true));
+
+    // Admin PIN Modal handlers
+    const pinModal = document.getElementById('admin-pin-modal');
+    const pinInput = document.getElementById('input-admin-pin');
+    const pinError = document.getElementById('admin-pin-error');
+
+    const submitPin = () => {
+      const val = (pinInput ? pinInput.value.trim() : '');
+      if (val === '0000') {
+        window.syncTransport.cleanup();
+        window.location.search = '?mode=host';
+      } else {
+        if (pinError) pinError.textContent = '핀 코드가 올바르지 않습니다.';
+        if (pinInput) {
+          pinInput.value = '';
+          pinInput.focus();
+        }
+      }
+    };
+
+    document.getElementById('btn-open-admin')?.addEventListener('click', () => {
+      if (pinModal) pinModal.classList.remove('hidden');
+      if (pinError) pinError.textContent = '';
+      if (pinInput) {
+        pinInput.value = '';
+        setTimeout(() => pinInput.focus(), 50);
+      }
+    });
+
+    document.getElementById('btn-pin-cancel')?.addEventListener('click', () => {
+      if (pinModal) pinModal.classList.add('hidden');
+    });
+
+    document.getElementById('btn-pin-confirm')?.addEventListener('click', submitPin);
+    pinInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitPin();
+    });
   }
 
   renderWaitingLobby(me) {

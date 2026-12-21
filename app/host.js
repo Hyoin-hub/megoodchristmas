@@ -653,7 +653,7 @@ class HostController {
 
   bindLobbyEvents() {
     document.getElementById('btn-join-by-code')?.addEventListener('click', () => {
-      window.location.search = '?mode=join';
+      window.location.href = window.location.pathname;
     });
 
     document.getElementById('btn-test-player')?.addEventListener('click', () => {
