@@ -857,36 +857,112 @@ class PlayerController {
   }
 
   renderResultScreen(me) {
+    const isFinal = this.state.phase === 'FINAL';
     const sorted = [...this.state.teams].sort((a, b) => b.avgScore - a.avgScore);
-    const total = this.perfects + this.goods + this.misses;
-    const acc = total > 0 ? Math.round(((this.perfects + this.goods * 0.6) / total) * 100) : 0;
+
+    // Use synced server stats if available (fallback to local stats for the just-finished turn)
+    const myScore = me ? Math.max(me.score || 0, this.score || 0) : this.score;
+    const myPerfects = me && me.hits > 0 ? me.perfects : this.perfects;
+    const myGoods = me && me.hits > 0 ? me.goods : this.goods;
+    const myMisses = me && me.hits > 0 ? me.misses : this.misses;
+    const myMaxCombo = me ? Math.max(me.maxCombo || 0, this.maxCombo || 0) : this.maxCombo;
+    const myHits = me ? Math.max(me.hits || 0, this.hits || 0) : this.hits;
+
+    const total = myPerfects + myGoods + myMisses;
+    const acc = total > 0 ? Math.round(((myPerfects + myGoods * 0.6) / total) * 100) : 0;
+
+    // Compute MVPs from synced players for FINAL screen
+    let accuracyMvp = null;
+    let comboMvp = null;
+    let cheerMvp = null;
+    if (isFinal && this.state.players) {
+      const allParticipants = Object.values(this.state.players);
+      const played = allParticipants.filter((p) => !p.isSpectator && p.hits > 0);
+      let bestAcc = -1;
+      let bestCombo = -1;
+      let bestCheer = 0;
+
+      played.forEach((p) => {
+        const t = (p.perfects || 0) + (p.goods || 0) + (p.misses || 0);
+        const pAcc = t > 0 ? Math.round((((p.perfects || 0) + (p.goods || 0) * 0.6) / t) * 100) : 0;
+        if (pAcc > bestAcc) {
+          bestAcc = pAcc;
+          accuracyMvp = { ...p, acc: pAcc };
+        }
+        if ((p.maxCombo || 0) > bestCombo) {
+          bestCombo = p.maxCombo || 0;
+          comboMvp = p;
+        }
+      });
+
+      allParticipants.forEach((p) => {
+        if ((p.cheerCount || 0) > bestCheer) {
+          bestCheer = p.cheerCount || 0;
+          cheerMvp = p;
+        }
+      });
+    }
 
     this.container.innerHTML = `
-      <div class="min-h-screen bg-gradient-to-b from-slate-950 via-red-950 to-slate-950 text-white p-6 flex flex-col items-center justify-center text-center relative z-10">
+      <div class="min-h-screen bg-gradient-to-b from-slate-950 via-red-950 to-slate-950 text-white p-5 flex flex-col items-center justify-center text-center relative z-10">
         <div class="w-full max-w-md bg-white/10 backdrop-blur-md rounded-3xl p-6 border border-amber-400/50 shadow-2xl">
-          <div class="text-5xl mb-2">${this.state.phase === 'FINAL' ? '🏆' : '👏'}</div>
+          <div class="text-5xl mb-2">${isFinal ? '🏆' : '👏'}</div>
           <h2 class="font-display text-3xl text-amber-300 mb-4">
-            ${this.state.phase === 'FINAL' ? '최종 결과 발표!' : '연주 종료!'}
+            ${isFinal ? '최종 합주 경연 결과!' : '연주 종료!'}
           </h2>
 
-          ${me && !me.isSpectator && this.hits > 0 ? `
-            <div class="p-4 rounded-2xl bg-black/30 border border-white/15 mb-5">
+          ${me && !me.isSpectator && myHits > 0 ? `
+            <div class="p-4 rounded-2xl bg-black/30 border border-white/15 mb-4">
               <div class="text-xs text-slate-300 mb-1">내 연주 기록</div>
-              <div class="font-display text-3xl text-white mb-1">${this.score}점</div>
-              <div class="text-sm text-emerald-300">정확도 ${acc}% · 최대 ${this.maxCombo} 콤보</div>
+              <div class="font-display text-3xl text-white mb-1">${myScore}점</div>
+              <div class="text-sm text-emerald-300">정확도 ${acc}% · 최대 ${myMaxCombo} 콤보</div>
             </div>
           ` : ''}
 
           <div class="space-y-2 text-left mb-4">
-            ${sorted.map((t, i) => `
-              <div class="p-3 rounded-xl flex justify-between items-center ${i === 0 ? 'bg-amber-400/25 border border-amber-400' : 'bg-white/10'}">
-                <span class="font-bold">${i + 1}위 ${t.emoji} ${t.name}</span>
-                <span class="font-display text-amber-300">${t.avgScore}점</span>
-              </div>
-            `).join('')}
+            ${sorted.map((t, i) => {
+              const isMyTeam = me && me.teamId === t.id;
+              const rankBadge = isFinal
+                ? (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}위`)
+                : `${i + 1}위`;
+              return `
+                <div class="p-3 rounded-xl flex justify-between items-center ${
+                  i === 0
+                    ? 'bg-amber-400/25 border border-amber-400'
+                    : isMyTeam
+                      ? 'bg-sky-500/20 border border-sky-400/60'
+                      : 'bg-white/10'
+                }">
+                  <span class="font-bold flex items-center gap-1.5">
+                    <span>${rankBadge}</span>
+                    <span>${t.emoji} ${t.name}</span>
+                    ${isMyTeam ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-400 text-slate-900 font-black">우리팀</span>' : ''}
+                  </span>
+                  <span class="font-display text-amber-300">${t.avgScore}점</span>
+                </div>
+              `;
+            }).join('')}
           </div>
 
-          <p class="text-xs text-slate-300">전광판을 확인해주세요! 다음 순서가 곧 시작됩니다.</p>
+          ${isFinal ? `
+            <div class="grid grid-cols-1 gap-2 text-left mb-4">
+              <div class="p-3 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-between">
+                <span class="text-xs text-emerald-300 font-bold">🎯 박자왕 (최고 정확도)</span>
+                <span class="font-bold text-sm">${accuracyMvp ? `${this.escapeHtml(accuracyMvp.nickname)} (${accuracyMvp.acc}%)` : '기록 없음'}</span>
+              </div>
+              <div class="p-3 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-between">
+                <span class="text-xs text-rose-300 font-bold">🔥 콤보왕 (최다 연속)</span>
+                <span class="font-bold text-sm">${comboMvp ? `${this.escapeHtml(comboMvp.nickname)} (${comboMvp.maxCombo}콤보)` : '기록 없음'}</span>
+              </div>
+              <div class="p-3 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-between">
+                <span class="text-xs text-sky-300 font-bold">📣 응원왕 (최다 응원)</span>
+                <span class="font-bold text-sm">${cheerMvp ? `${this.escapeHtml(cheerMvp.nickname)} (${cheerMvp.cheerCount}회)` : '기록 없음'}</span>
+              </div>
+            </div>
+            <p class="text-xs text-amber-200 font-bold">🎉 수고하셨습니다! 사회자가 새 라운드를 준비 중입니다.</p>
+          ` : `
+            <p class="text-xs text-slate-300">전광판을 확인해주세요! 다음 순서가 곧 시작됩니다.</p>
+          `}
         </div>
       </div>
     `;
